@@ -16,14 +16,15 @@ UPDATE timer_config SET show_end_number = 0 WHERE show_end_number IS NULL;
 -- normal label size partway through. All of that is a display preference rather than
 -- draw data, so it lives on the single timer_config row:
 --
---   end_highlight_percent        how much of each end stays enlarged (50 = first half,
+--   end_highlight_percent        how much of each end stays enlarged (100 = entire end,
+--                                50 = first half,
 --                                0 = never enlarge)
 --   end_highlight_scale          how much bigger the badge gets (relative to the status
 --                                label size)
 --   end_highlight_timer_percent  the countdown's size while the badge is enlarged, so it
 --                                shrinks to make room instead of pushing content off the
 --                                screen
-ALTER TABLE timer_config ADD COLUMN end_highlight_percent INTEGER NOT NULL DEFAULT 50;
+ALTER TABLE timer_config ADD COLUMN end_highlight_percent INTEGER NOT NULL DEFAULT 100;
 ALTER TABLE timer_config ADD COLUMN end_highlight_scale REAL NOT NULL DEFAULT 2;
 ALTER TABLE timer_config ADD COLUMN end_highlight_timer_percent INTEGER NOT NULL DEFAULT 75;
 
