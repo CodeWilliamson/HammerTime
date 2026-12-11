@@ -95,6 +95,20 @@ LATE_RUNNING = "2026-10-21T21:30:00"
 #: Friday: nothing scheduled that day.
 IDLE = "2026-10-23T12:00:00"
 
+# The Christmas elf is December-only by default, so its scenarios live in December. The
+# weekly schedule repeats, so Wednesday 2026-12-02 has the same 18:30 draw (110 min) as
+# the October Wednesday above, without the bonspiel overrides.
+#: Next draw is the 18:30 Valley League draw.
+DECEMBER_WAITING = "2026-12-02T10:00:00"
+#: 5 s before the December draw starts.
+DECEMBER_DRAW_START = "2026-12-02T18:29:55"
+#: 5 s before END 2 (14-minute ends) of the December draw.
+DECEMBER_END_TWO = "2026-12-02T18:43:55"
+#: Six minutes into END 2 of the December draw: the badge is enlarged and shows END 2.
+DECEMBER_END_MID = "2026-12-02T18:50:00"
+#: 5 s before the December draw ends at 20:20 — the "time's up" finale.
+DECEMBER_TIME_UP = "2026-12-02T20:19:55"
+
 #: Instant used when a test does not care about the time of day.
 DEFAULT_INSTANT = WAITING
 
@@ -126,16 +140,23 @@ def seed_database(db_file: Path) -> None:
         connection.close()
 
 
-def enable_end_counter(db_file: Path, end_minutes: int = 14) -> None:
+def enable_end_counter(
+    db_file: Path, end_minutes: int = 14, highlight_percent: int = 100
+) -> None:
     """Turn the end counter on for a sandbox database.
 
-    Mirrors what an admin does in the UI: tick "Show end number" in Display Settings and
-    give the draws a time per end. Used as the ``configure`` callback for tests that need
-    the feature on before the server (or the in-process data layer) reads the database.
+    Mirrors what an admin does in the UI: tick "Show end number" in Display Settings, set
+    the enlarged-end window and give the draws a time per end. Used as the ``configure``
+    callback for tests that need the feature on before the server (or the in-process data
+    layer) reads the database. ``highlight_percent`` matches the migration default (the
+    whole end); pass ``50`` for the old first-half-only behaviour.
     """
     connection = sqlite3.connect(str(db_file), isolation_level=None)
     try:
-        connection.execute("UPDATE timer_config SET show_end_number = 1")
+        connection.execute(
+            "UPDATE timer_config SET show_end_number = 1, end_highlight_percent = ?",
+            (highlight_percent,),
+        )
         connection.execute("UPDATE draws SET end_minutes = ?", (end_minutes,))
         connection.execute("UPDATE draw_overrides SET end_minutes = ?", (end_minutes,))
     finally:
@@ -157,6 +178,29 @@ def enable_system_end_counter(db_file: Path, end_minutes: int = 9) -> None:
         )
         connection.execute("UPDATE draws SET end_minutes = NULL")
         connection.execute("UPDATE draw_overrides SET end_minutes = NULL")
+    finally:
+        connection.close()
+
+
+def enable_elf(
+    db_file: Path,
+    frequency_minutes: int = 8,
+    slaps: bool = True,
+    december_only: bool = True,
+) -> None:
+    """Turn the Christmas elf on for a sandbox database.
+
+    Mirrors Display Settings → Christmas elf. Used as the ``configure`` callback for tests
+    that need the feature on before the server (or the browser) reads the config.
+    ``december_only`` matches the migration default; pass ``False`` to visit all year.
+    """
+    connection = sqlite3.connect(str(db_file), isolation_level=None)
+    try:
+        connection.execute(
+            "UPDATE timer_config SET show_elf = 1, "
+            "elf_frequency_minutes = ?, elf_slaps = ?, elf_december_only = ?",
+            (frequency_minutes, 1 if slaps else 0, 1 if december_only else 0),
+        )
     finally:
         connection.close()
 

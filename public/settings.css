@@ -341,6 +341,11 @@ input[type="color"]:focus-visible {
   display: none;
 }
 
+/* The elf's own tuning follows the master switch, the same belt-and-braces way. */
+.field-row:has(#show_elf:not(:checked)) ~ .field-row.elf-tuning {
+  display: none;
+}
+
 .version {
   margin: 0.5rem 0 0;
   text-align: center;

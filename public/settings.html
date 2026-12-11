@@ -105,7 +105,7 @@
             <label for="show_end_number">Show end number</label>
             <p class="field-hint">
               While a draw is running, shows the current end (END 2, END 3…) in place of
-              "Time remaining:". Each draw needs a time per end before anything appears, and the
+              "Time Remaining". Each draw needs a time per end before anything appears, and the
               number is hidden again at the running warning threshold.
             </p>
           </div>
@@ -138,8 +138,8 @@
             <label for="end_highlight_percent_num">Enlarge a new end for</label>
             <p class="field-hint">
               Each new end starts with the number enlarged to draw attention, then it returns to
-              its normal size. This is how much of the end it stays enlarged: 50 is the first
-              half, 0 never enlarges it.
+              its normal size. This is how much of the end it stays enlarged: 100 (the default)
+              is the whole end, 50 the first half, 0 never enlarges it.
             </p>
           </div>
           <div class="size-control" data-size-field="end_highlight_percent" data-min="0" data-max="100" data-step="1">
@@ -176,6 +176,54 @@
             <input type="range" aria-label="Countdown size while enlarged slider" />
             <input type="number" id="end_highlight_timer_percent_num" />
             <span>%</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Christmas characters</h2>
+        <div class="field-row">
+          <div class="field-text">
+            <label for="show_elf">Show the Christmas characters</label>
+            <p class="field-hint">
+              A cartoon elf or Santa wanders across the display now and then — one of them per
+              visit, at random — and snow falls whenever a draw is not being timed. With
+              slaps on they also wind up and smack the screen when a draw starts, at each
+              new end, when the running warning begins, and when time is up.
+            </p>
+          </div>
+          <input type="checkbox" id="show_elf" name="show_elf" />
+        </div>
+        <div class="field-row elf-tuning" hidden>
+          <div class="field-text">
+            <label for="elf_slaps">Slap the screen on state changes</label>
+            <p class="field-hint">
+              Off means they only wander; the timer changes without a smack.
+            </p>
+          </div>
+          <input type="checkbox" id="elf_slaps" name="elf_slaps" />
+        </div>
+        <div class="field-row elf-tuning" hidden>
+          <div class="field-text">
+            <label for="elf_december_only">Only appear in December</label>
+            <p class="field-hint">
+              Keeps him a Christmas treat without having to remember to switch him off in
+              January. Uncheck to let him visit all year.
+            </p>
+          </div>
+          <input type="checkbox" id="elf_december_only" name="elf_december_only" />
+        </div>
+        <div class="field-row elf-tuning" hidden>
+          <div class="field-text">
+            <label for="elf_frequency_minutes">Visit about every</label>
+            <p class="field-hint">
+              Required while the characters are on. Whole minutes between 1 and 60; the real
+              gap varies a little around this so they do not feel like a metronome.
+            </p>
+          </div>
+          <div class="suffix-input">
+            <input type="number" min="1" max="60" step="1" id="elf_frequency_minutes" name="elf_frequency_minutes" required />
+            <span>min</span>
           </div>
         </div>
       </section>

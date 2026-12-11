@@ -58,6 +58,10 @@ TIMER_CONFIG_COLUMNS = [
     "end_highlight_timer_percent",
     "use_system_end_minutes",
     "system_end_minutes",
+    "show_elf",
+    "elf_frequency_minutes",
+    "elf_slaps",
+    "elf_december_only",
 ]
 
 
@@ -149,11 +153,14 @@ def test_default_config_is_the_documented_starting_point(tmp_path):
         "pre_draw_warning_threshold, running_warning_threshold, "
         "show_admin_url, dynamic_timer_format, message_color, show_end_number, "
         "end_highlight_percent, end_highlight_scale, end_highlight_timer_percent, "
-        "use_system_end_minutes, system_end_minutes "
+        "use_system_end_minutes, system_end_minutes, "
+        "show_elf, elf_frequency_minutes, elf_slaps, elf_december_only "
         "FROM timer_config",
     )[0]
 
-    assert row == ("#ffae00", "#ff0000", 300, 900, 1, 1, "#eeeeee", 0, 50, 2, 75, 0, None)
+    assert row == (
+        "#ffae00", "#ff0000", 300, 900, 1, 1, "#eeeeee", 0, 100, 2, 75, 0, None, 0, 8, 1, 1,
+    )
 
 
 # ---------------------------------------------------------------------------

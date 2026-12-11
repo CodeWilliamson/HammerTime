@@ -18,6 +18,12 @@ const LOCAL_COMPLETE_MS = 10 * 60 * 1000; // matches the central 'complete' wind
 // Keep in sync with MAX_ENDS in hammertime/timer_state.py.
 const MAX_ENDS = 10;
 
+// The END badge is reused across renders rather than rebuilt every second. That keeps
+// its decorations (the Christmas light string, added by christmas.js) and their CSS
+// animations alive; rebuilding would restart the blink every tick.
+let endBadge = null;
+let endBadgeText = null;
+
 function getLocalTimer() {
   try {
     return JSON.parse(localStorage.getItem(LOCAL_KEY));
@@ -92,7 +98,7 @@ function applyConfig(config) {
   // How long the end number stays enlarged, how much bigger it gets and how much the
   // countdown shrinks to make room. Clamped here so a stale or hand-edited value can
   // never push the kiosk layout off the screen.
-  window.end_highlight_percent = clampNumber(config.end_highlight_percent, 0, 100, 50)
+  window.end_highlight_percent = clampNumber(config.end_highlight_percent, 0, 100, 100)
   root.style.setProperty(
     "--end-highlight-scale",
     String(clampNumber(config.end_highlight_scale, 1, 3, 1.5))
@@ -101,6 +107,9 @@ function applyConfig(config) {
     "--end-highlight-timer-scale",
     String(clampNumber(config.end_highlight_timer_percent, 50, 100, 75) / 100)
   )
+
+  // Elf + snow config lives in christmas.js.
+  if (window.ChristmasMode) window.ChristmasMode.onConfig(config)
 }
 
 // Number(value) but with usable defaults: an absent/blank setting keeps `fallback`
@@ -176,13 +185,21 @@ function render() {
   // "Time Remaining" label; every other status keeps its own text.
   const end = currentEnd();
   if (end == null) {
+    endBadge = null;
+    endBadgeText = null;
     label.textContent = timerState.label;
   } else {
-    label.textContent = "";
-    const badge = document.createElement("span");
-    badge.className = "end-badge";
-    badge.textContent = `END ${end.number}`;
-    label.appendChild(badge);
+    if (!endBadge) {
+      label.textContent = "";
+      endBadge = document.createElement("span");
+      endBadge.className = "end-badge";
+      endBadgeText = document.createElement("span");
+      endBadgeText.className = "end-badge-text";
+      endBadge.appendChild(endBadgeText);
+      label.appendChild(endBadge);
+    }
+    // Only the text changes as the end advances; the badge (and its lights) stays put.
+    endBadgeText.textContent = `END ${end.number}`;
   }
   // A body class (not an inline size) so CSS can animate both the badge growing and
   // the countdown shrinking to make room for it.
@@ -233,6 +250,9 @@ function render() {
 
   // Adjust font size of label based on timer visibility
   document.body.classList.toggle("no-timer", !showTimer);
+
+  // last: the body classes above are part of the elf's phase key.
+  if (window.ChristmasMode) window.ChristmasMode.render()
 }
 
 function tick() {

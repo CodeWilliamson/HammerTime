@@ -207,6 +207,7 @@ function isDirty() {
 
 function refreshState() {
   syncEndCounterFields();
+  syncElfFields();
   const dirty = isDirty();
   document.getElementById("saveBtn").disabled = !dirty;
   document.getElementById("resetBtn").disabled = !dirty;
@@ -243,6 +244,26 @@ function syncEndCounterFields() {
   minutes.disabled = !overrideOn;
   minutes.required = overrideOn;
   minutes.closest(".field-row").hidden = !overrideOn;
+}
+
+// The elf's tuning rows are hidden (and disabled) while the elf is off, following the same
+// pattern as the end-counter rows. Their values are still part of the saved config, so
+// switching the feature off and on again keeps them.
+function syncElfFields() {
+  const form = document.getElementById("configForm");
+  const enabled = form.show_elf.checked;
+  const slaps = form.elf_slaps;
+  slaps.disabled = !enabled;
+  slaps.closest(".field-row").hidden = !enabled;
+
+  const december = form.elf_december_only;
+  december.disabled = !enabled;
+  december.closest(".field-row").hidden = !enabled;
+
+  const frequency = form.elf_frequency_minutes;
+  frequency.disabled = !enabled;
+  frequency.required = enabled;
+  frequency.closest(".field-row").hidden = !enabled;
 }
 
 function setStatus(text, kind = "") {
@@ -294,6 +315,18 @@ async function saveConfig(e) {
     setStatus("Minutes per end must be a whole number between 1 and 120.", "error");
     saveBtn.disabled = false;
     form.system_end_minutes.focus();
+    return;
+  }
+
+  // Same rule for the elf: blank is only allowed while the feature is off.
+  const rawFrequency = form.elf_frequency_minutes.value.trim();
+  const validFrequency =
+    /^\d+$/.test(rawFrequency) && Number(rawFrequency) >= 1 && Number(rawFrequency) <= 60;
+  const elfOn = form.show_elf.checked;
+  if (rawFrequency === "" ? elfOn : !validFrequency) {
+    setStatus("The elf visit frequency must be a whole number between 1 and 60.", "error");
+    saveBtn.disabled = false;
+    form.elf_frequency_minutes.focus();
     return;
   }
 

@@ -200,6 +200,7 @@ CONFIG_FIELDS = (
     "show_admin_url", "dynamic_timer_format", "show_end_number",
     "end_highlight_percent", "end_highlight_scale", "end_highlight_timer_percent",
     "use_system_end_minutes", "system_end_minutes",
+    "show_elf", "elf_frequency_minutes", "elf_slaps", "elf_december_only",
 )
 
 

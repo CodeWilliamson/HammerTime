@@ -461,7 +461,7 @@ def test_config_can_clear_system_end_minutes_while_the_override_is_off(auth_clie
 def test_config_round_trips_the_end_highlight_settings(auth_client):
     """How long a new end stays enlarged, how big it gets and how far the timer shrinks."""
     config = auth_client.get("/api/timer/config").json()
-    assert config["end_highlight_percent"] == 50
+    assert config["end_highlight_percent"] == 100
     assert config["end_highlight_scale"] == 2
     assert config["end_highlight_timer_percent"] == 75
 
@@ -476,6 +476,60 @@ def test_config_round_trips_the_end_highlight_settings(auth_client):
     assert config["end_highlight_percent"] == 25
     assert config["end_highlight_scale"] == 2
     assert config["end_highlight_timer_percent"] == 70
+
+
+def test_config_round_trips_the_elf_settings(auth_client):
+    """The Christmas elf ships off; its visit frequency and slap switch are stored with it."""
+    config = auth_client.get("/api/timer/config").json()
+    assert config["show_elf"] == 0
+    assert config["elf_frequency_minutes"] == 8
+    assert config["elf_slaps"] == 1
+    # Christmas-only by default, so nobody has to remember to switch him off in January.
+    assert config["elf_december_only"] == 1
+
+    payload = {"show_elf": 1, "elf_frequency_minutes": "12", "elf_slaps": 0, "elf_december_only": 0}
+    assert auth_client.put("/api/timer/config", json=payload).status_code == 204
+
+    config = auth_client.get("/api/timer/config").json()
+    assert config["show_elf"] == 1
+    assert config["elf_frequency_minutes"] == 12
+    assert config["elf_slaps"] == 0
+    assert config["elf_december_only"] == 0
+
+
+def test_config_requires_an_elf_frequency_when_enabled(auth_client):
+    response = auth_client.put("/api/timer/config", json={"show_elf": 1, "elf_frequency_minutes": ""})
+
+    assert response.status_code == 400
+    assert "elf_frequency_minutes" in response.json()["error"]
+    assert auth_client.get("/api/timer/config").json()["show_elf"] == 0
+
+
+@pytest.mark.parametrize("frequency", [0, -1, 61, 12.5, "often"])
+def test_config_rejects_invalid_elf_frequency(auth_client, frequency):
+    response = auth_client.put(
+        "/api/timer/config",
+        json={"show_elf": 1, "elf_frequency_minutes": frequency},
+    )
+
+    assert response.status_code == 400
+    assert "whole number" in response.json()["error"]
+
+
+def test_config_can_clear_elf_frequency_while_the_elf_is_off(auth_client):
+    assert auth_client.put(
+        "/api/timer/config",
+        json={"show_elf": 1, "elf_frequency_minutes": 12},
+    ).status_code == 204
+
+    assert auth_client.put(
+        "/api/timer/config",
+        json={"show_elf": 0, "elf_frequency_minutes": ""},
+    ).status_code == 204
+
+    config = auth_client.get("/api/timer/config").json()
+    assert config["show_elf"] == 0
+    assert config["elf_frequency_minutes"] is None
 
 
 @pytest.mark.parametrize("body", [{}, {"unknown": "value"}])

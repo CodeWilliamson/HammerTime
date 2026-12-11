@@ -1,0 +1,618 @@
+/* Christmas mode for the kiosk: the visiting elf and the falling snow.
+ * Loaded by index.html; the behaviour lives in christmas.js. `--elf-size` and
+ * `--snow-scale` are the two knobs for how big everything is. */
+
+/* --- Christmas elf ---------------------------------------------------------------
+   A cartoon elf wanders across the display now and then and, on a state change, winds
+   up and slaps the screen with a curling broom. Everything is CSS: JS only places him
+   (--elf-x / --elf-y), picks a visit class and restarts the animation.
+
+   Three stacked layers, because they all transform independently:
+     #elf        position (translate to --elf-x / --elf-y); also the sign and puff,
+                 which must NOT mirror with the walk
+     .elf-travel the visit: run across, peek in, or the slap rise/swing/exit
+     .elf-bob    the run cycle (legs, arms, a small bob)
+   He is pointer-events: none so he can never swallow the body click that opens the
+   local-timer dialog, and a drop shadow keeps the red/green art readable on the very
+   bright running background (#44ff00).
+
+   --elf-size is the one knob for "how big is he": the kiosk is normally read from
+   across the rink. */
+#elf {
+  /* A third of the screen tall. */
+  --elf-size: 33.333vh;
+  /* How long a peek takes; the wave waits for the entry (30% of it) before it starts. */
+  --elf-peek-ms: 4600ms;
+  position: fixed;
+  left: 0;
+  top: 0;
+  /* 150x170 art: keep the aspect ratio while the height follows the viewport. */
+  width: calc(var(--elf-size) * 0.88);
+  height: var(--elf-size);
+  transform: translate(var(--elf-x, 0px), var(--elf-y, 0px));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+}
+
+#elf.is-on {
+  opacity: 1;
+}
+
+#elf.is-slapping {
+  z-index: 4;
+}
+
+/* His left side ends up facing his direction of travel. The art is a front view with
+   the same arm/leg in front, so without this a right-to-left crossing reads backwards.
+   Flipping the SVG (not a wrapper) keeps the travel animation untouched, and it leaves
+   the sign and puff outside the mirror. */
+#elf.is-mirrored .elf-bob svg {
+  transform: scaleX(-1);
+}
+
+/* [hidden] has to beat the display:block below it, and must also work on pages that do
+   not carry the kiosk's own stylesheet (christmas-preview.html). Only one character's
+   artwork is in flow at a time. */
+.elf-bob svg[hidden] {
+  display: none !important;
+}
+
+.elf-travel,
+.elf-bob,
+.elf-bob svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* The broom crosses the viewBox edge at the top of the swing (and on a wide screen
+   the brush reaches past it), so let the art paint outside its box instead of being
+   clipped to the 150x170 viewBox. */
+.elf-bob svg {
+  overflow: visible;
+}
+
+/* Run cycle. Legs and arms pivot at their shoulders/hips so the stride reads as a
+   walk toward the camera rather than a slide. */
+.elf-leg-l,
+.elf-leg-r,
+.elf-arm-l,
+.elf-arm-r,
+.elf-broom {
+  transform-box: view-box;
+}
+
+.elf-leg-l {
+  transform-origin: 52.5px 120px;
+}
+
+.elf-leg-r {
+  transform-origin: 67px 120px;
+}
+
+.elf-arm-l {
+  transform-origin: 37.5px 88px;
+}
+
+.elf-arm-r {
+  transform-origin: 82.5px 88px;
+}
+
+.elf-broom {
+  transform-box: view-box;
+  /* The broom is held in the right hand. While he runs it pivots on the shoulder,
+     exactly like that arm, so it travels with the hand instead of hanging in place;
+     on a slap it pivots on the hand and is swung. */
+  transform-origin: 82.5px 88px;
+}
+
+#elf.is-slapping .elf-broom {
+  transform-origin: 82.5px 121px;
+}
+
+/* Pivots are per character — the art owns its own proportions. The rules above are
+   the elf's; Santa is bulkier, and his broom is in the other hand's position. */
+#elf[data-character="santa"] .elf-leg-l {
+  transform-origin: 62.5px 134px;
+}
+
+#elf[data-character="santa"] .elf-leg-r {
+  transform-origin: 87.5px 134px;
+}
+
+#elf[data-character="santa"] .elf-arm-l {
+  transform-origin: 53px 88px;
+}
+
+#elf[data-character="santa"] .elf-arm-r {
+  transform-origin: 97px 88px;
+}
+
+#elf[data-character="santa"] .elf-broom {
+  transform-origin: 97px 88px;
+}
+
+#elf[data-character="santa"].is-slapping .elf-broom {
+  transform-origin: 118px 130px;
+}
+
+@keyframes elf-step-a {
+  0%, 100% { transform: rotate(15deg); }
+  50% { transform: rotate(-15deg); }
+}
+
+@keyframes elf-step-b {
+  0%, 100% { transform: rotate(-15deg); }
+  50% { transform: rotate(15deg); }
+}
+
+@keyframes elf-bob-a {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5%); }
+}
+
+/* The run cycle. `is-walking` is its own class so a slap can walk him in and out
+   while `is-running` stays what it sounds like: a casual crossing. */
+#elf.is-walking .elf-leg-l,
+#elf.is-walking .elf-arm-r,
+#elf.is-walking .elf-broom {
+  animation: elf-step-a 0.46s ease-in-out infinite;
+}
+
+#elf.is-walking .elf-leg-r,
+#elf.is-walking .elf-arm-l {
+  animation: elf-step-b 0.46s ease-in-out infinite;
+}
+
+#elf.is-walking .elf-bob {
+  animation: elf-bob-a 0.23s ease-in-out infinite;
+}
+
+/* Left-to-right and right-to-left have their own keyframes: reversing a single
+   animation would reverse the run cycle too. */
+@keyframes elf-travel-ltr {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(calc(100vw + 10%)); }
+}
+
+@keyframes elf-travel-rtl {
+  from { transform: translateX(calc(100vw + 10%)); }
+  to { transform: translateX(-110%); }
+}
+
+#elf.is-running.from-left .elf-travel {
+  animation: elf-travel-ltr var(--elf-travel-ms, 7000ms) linear forwards;
+}
+
+#elf.is-running.from-right .elf-travel {
+  animation: elf-travel-rtl var(--elf-travel-ms, 7000ms) linear forwards;
+}
+
+/* Peeking: a quick, bouncy pop in along the edge's own axis, a beat to look around and
+   wave, then a snappy retract back out the way they came. The travel keyframes
+   carry no rotation — the upside-down / horizontal pose is the .elf-bob rotation — and
+   nothing fades on the way out, so the class reset at the end is invisible. The 16%/26%
+   overshoots are the bounce; the hold lasts to 94%, leaving only the last 10% for the
+   exit, which is what makes it feel like a sudden dart. */
+@keyframes elf-peek-left {
+  0% { transform: translateX(-120%); opacity: 0; }
+  7% { opacity: 1; }
+  16% { transform: translateX(5%); }
+  22% { transform: translateX(0); }
+  26% { transform: translateX(2%); }
+  30% { transform: translateX(0); opacity: 1; }
+  94% { transform: translateX(0); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translateX(-120%); opacity: 1; }
+}
+
+@keyframes elf-peek-right {
+  0% { transform: translateX(120%); opacity: 0; }
+  7% { opacity: 1; }
+  16% { transform: translateX(-5%); }
+  22% { transform: translateX(0); }
+  26% { transform: translateX(-2%); }
+  30% { transform: translateX(0); opacity: 1; }
+  94% { transform: translateX(0); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translateX(120%); opacity: 1; }
+}
+
+@keyframes elf-peek-top {
+  0% { transform: translateY(-120%); opacity: 0; }
+  7% { opacity: 1; }
+  16% { transform: translateY(5%); }
+  22% { transform: translateY(0); }
+  26% { transform: translateY(2%); }
+  30% { transform: translateY(0); opacity: 1; }
+  94% { transform: translateY(0); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translateY(-120%); opacity: 1; }
+}
+
+@keyframes elf-peek-bottom {
+  0% { transform: translateY(120%); opacity: 0; }
+  7% { opacity: 1; }
+  16% { transform: translateY(-5%); }
+  22% { transform: translateY(0); }
+  26% { transform: translateY(-2%); }
+  30% { transform: translateY(0); opacity: 1; }
+  94% { transform: translateY(0); opacity: 1; animation-timing-function: ease-in; }
+  100% { transform: translateY(120%); opacity: 1; }
+}
+
+#elf.is-peeking.from-left .elf-travel {
+  animation: elf-peek-left var(--elf-peek-ms) ease-in-out forwards;
+}
+
+#elf.is-peeking.from-right .elf-travel {
+  animation: elf-peek-right var(--elf-peek-ms) ease-in-out forwards;
+}
+
+/* A pop-in gets a wave from his free hand: the left arm, because the right one is
+   holding the broom. It pivots on the shoulder, swings up, waggles, and drops back.
+   The delay lets him arrive first. */
+@keyframes elf-wave {
+  0% { transform: rotate(0deg); }
+  15% { transform: rotate(70deg); }
+  45% { transform: rotate(40deg); }
+  75% { transform: rotate(70deg); }
+  100% { transform: rotate(0deg); }
+}
+
+/* The wave only starts once they have arrived and settled — the peek completes its
+   entry and bounce at 30% of the timeline — so it never plays behind the screen edge. */
+#elf.is-waving .elf-arm-l {
+  animation: elf-wave 1400ms ease-in-out calc(var(--elf-peek-ms) * 0.3);
+}
+
+#elf.is-peeking.from-top .elf-travel {
+  animation: elf-peek-top var(--elf-peek-ms) ease-in-out forwards;
+}
+
+#elf.is-peeking.from-bottom .elf-travel {
+  animation: elf-peek-bottom var(--elf-peek-ms) ease-in-out forwards;
+}
+
+/* Orientation follows the edge he leans in from: upside down when he comes down from
+   the top, lying horizontal when he leans in from a side, upright when he pops up from
+   the bottom. The rotation lives on .elf-bob (the run-cycle layer) because a peek never
+   walks, so it can never fight the walk animation. */
+#elf.is-peeking.from-top .elf-bob {
+  transform: rotate(180deg);
+}
+
+#elf.is-peeking.from-left .elf-bob {
+  transform: rotate(90deg);
+}
+
+#elf.is-peeking.from-right .elf-bob {
+  transform: rotate(-90deg);
+}
+
+/* The slap is a little sequence, staged in phases by app.js (see slapScreen):
+     1. is-approach  he strides in along the bottom lane and stops under the digits
+     2. is-jump      he leaps, swings the broom (the impact), and lands back down
+     3. is-depart    he carries on walking off the far edge
+     4. is-cheer     time's up only: the HURRY HARD sign, then he dashes off
+   The scheduler aims the whole thing so phase 2's impact frame (45% of ELF_JUMP_MS)
+   lands on the state change. */
+/* He walks in from off the left edge, exactly like a casual crossing: no fade, so the
+   first thing on screen is his stride rather than a character materialising. */
+@keyframes elf-approach {
+  from { transform: translateX(calc(-1 * var(--elf-x, 0px) - 100%)); }
+  to { transform: translateX(0); }
+}
+
+#elf.is-approach .elf-travel {
+  animation: elf-approach 2400ms cubic-bezier(0.33, 0, 0.67, 1) forwards;
+}
+
+/* The leap: crouch, spring up to whatever he is hitting, swing, then drop back into
+   the lane. --elf-lift is measured by slapScreen() so he reaches the countdown for a
+   normal change or the END badge (which sits above it) for a new end. */
+@keyframes elf-jump {
+  0% { transform: translateY(0) rotate(0deg); }
+  18% { transform: translateY(4%) rotate(-3deg); }
+  45% { transform: translateY(calc(-1 * var(--elf-lift, 40vh))) rotate(10deg); }
+  62% { transform: translateY(calc(-0.88 * var(--elf-lift, 40vh))) rotate(4deg); }
+  82% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+@keyframes elf-jump-swing {
+  0% { transform: rotate(0deg); }
+  18% { transform: rotate(-64deg); }
+  45% { transform: rotate(26deg); }
+  82%, 100% { transform: rotate(0deg); }
+}
+
+#elf.is-jump .elf-travel {
+  animation: elf-jump 1600ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
+}
+
+#elf.is-jump .elf-broom {
+  animation: elf-jump-swing 1600ms cubic-bezier(0.3, 0, 0.6, 1) forwards;
+}
+
+@keyframes elf-depart {
+  from { transform: translateX(0); opacity: 1; }
+  to {
+    transform: translateX(calc(100vw - var(--elf-x, 0px) + 60px));
+    opacity: 1;
+  }
+}
+
+/* Walking off keeps the approach's pace: slapScreen() sets --elf-depart-ms from the
+   distance left to cover, so he does not scoot off at twice the speed he arrived. */
+#elf.is-depart .elf-travel {
+  animation: elf-depart var(--elf-depart-ms, 2200ms) linear forwards;
+}
+
+/* Time's up: a small hop while the board goes up, then a dash off to the right. */
+@keyframes elf-cheer {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  12% { transform: translateY(-8%) rotate(-4deg); }
+  24% { transform: translateY(0) rotate(0deg); }
+  78% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateX(150%) translateY(-4%) rotate(7deg); opacity: 0; }
+}
+
+#elf.is-cheer .elf-travel {
+  animation: elf-cheer 2600ms ease-in forwards;
+}
+
+/* The "HURRY HARD!" board. It sits outside the run cycle so a mirrored walk never
+   flips the lettering, and it only exists for the finale. */
+.elf-sign {
+  position: absolute;
+  left: 50%;
+  top: -16%;
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: 50% 100%;
+  padding: 0.1em 0.3em;
+  border: 0.09em solid #2A1A16;
+  border-radius: 0.12em;
+  background: #FFF8F0;
+  color: #B12C21;
+  font-weight: bold;
+  font-size: calc(var(--elf-size) * 0.115);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+@keyframes elf-sign-flip {
+  0%, 10% { transform: translateX(-50%) scaleY(0); opacity: 0; }
+  20% { transform: translateX(-50%) scaleY(1.15); opacity: 1; }
+  28%, 76% { transform: translateX(-50%) scaleY(1); opacity: 1; }
+  100% { transform: translateX(-50%) scaleY(1) translateY(-0.25em); opacity: 0; }
+}
+
+#elf.is-cheer .elf-sign {
+  animation: elf-sign-flip 2600ms ease-out forwards;
+}
+
+
+/* Snow puff where the broom lands. JS toggles .is-puff on the impact frame, so it is
+   in step with the shudder without repeating the timing constants here. */
+/* Tuned for the impact frame, where the broom head is out past his right shoulder. */
+.elf-puff {
+  position: absolute;
+  left: 96%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+
+.elf-puff i {
+  position: absolute;
+  width: calc(var(--elf-size) * 0.06);
+  height: calc(var(--elf-size) * 0.06);
+  margin: calc(var(--elf-size) * -0.03) 0 0 calc(var(--elf-size) * -0.03);
+  border-radius: 50%;
+  background: #FFF8F0;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.elf-puff i:nth-child(1) { --puff-x: -1.5; --puff-y: -1.1; }
+.elf-puff i:nth-child(2) { --puff-x: 1.3; --puff-y: -1.4; }
+.elf-puff i:nth-child(3) { --puff-x: -0.7; --puff-y: 1.5; }
+.elf-puff i:nth-child(4) { --puff-x: 1.8; --puff-y: 0.7; }
+.elf-puff i:nth-child(5) { --puff-x: -2.1; --puff-y: 0.4; }
+.elf-puff i:nth-child(6) { --puff-x: 0.4; --puff-y: -2; }
+.elf-puff i:nth-child(7) { --puff-x: 2.2; --puff-y: -0.4; }
+
+@keyframes elf-puff-out {
+  0% { opacity: 0.95; transform: translate(0, 0) scale(0.5); }
+  100% {
+    opacity: 0;
+    transform:
+      translate(calc(var(--puff-x) * var(--elf-size) * 0.16),
+                calc(var(--puff-y) * var(--elf-size) * 0.16))
+      scale(1.2);
+  }
+}
+
+#elf.is-puff .elf-puff i {
+  animation: elf-puff-out 700ms ease-out forwards;
+}
+
+/* The screen takes the hit: digits, label and message shudder together. */
+@keyframes elf-shudder {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  12% { transform: translate(-0.5vw, 0.35vh) rotate(-0.35deg); }
+  30% { transform: translate(0.45vw, -0.3vh) rotate(0.3deg); }
+  50% { transform: translate(-0.3vw, 0.2vh) rotate(-0.2deg); }
+  70% { transform: translate(0.2vw, -0.12vh) rotate(0.12deg); }
+  85% { transform: translate(-0.1vw, 0.06vh); }
+}
+
+body.elf-hit #timer,
+body.elf-hit #label,
+body.elf-hit #message {
+  animation: elf-shudder 0.5s ease-out;
+}
+
+/* --- Snow -----------------------------------------------------------------------
+   Shown only while the timer is idle or counting down to a draw (updateSnow()).
+   Each flake is a full-height column that falls; the visible dot rides above it on
+   ::before and sways on its own clock, so the fall and the sway each own a transform
+   instead of overwriting one another. Sized for a room rather than a phone: the near
+   layer is about 74px on a 1080p screen.
+   `--snow-scale` is the one knob for "how big are the flakes". */
+#snow {
+  --snow-scale: clamp(16px, 3vh, 56px);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  display: none;
+}
+
+#snow.is-on {
+  display: block;
+}
+
+/* The timer text stays above the snow: it has to remain readable at a glance. */
+#label,
+#timer,
+#message {
+  position: relative;
+  z-index: 2;
+}
+
+#snow .flake {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--size);
+  animation: snow-fall linear infinite;
+  animation-duration: var(--fall);
+  animation-delay: calc(var(--fall) * var(--start, 0) * -1);
+}
+
+#snow .flake::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: var(--size);
+  height: var(--size);
+  /* A six-armed cartoon flake, drawn inline so it needs no icon font or network.
+     To edit it, change the path/rotation inside the data URI (spaces are fine in a
+     quoted url, but `#` has to stay %23). */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23fff' stroke-width='8' stroke-linecap='round'%3E%3Cg id='a'%3E%3Cpath d='M50 50L50 6M50 26L38 14M50 26L62 14'/%3E%3C/g%3E%3Cuse href='%23a' transform='rotate(60 50 50)'/%3E%3Cuse href='%23a' transform='rotate(120 50 50)'/%3E%3Cuse href='%23a' transform='rotate(180 50 50)'/%3E%3Cuse href='%23a' transform='rotate(240 50 50)'/%3E%3Cuse href='%23a' transform='rotate(300 50 50)'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  opacity: var(--glow, 1);
+  filter: drop-shadow(0 0 calc(var(--size) * 0.16) rgba(255, 255, 255, 0.55));
+  animation: snow-sway ease-in-out infinite alternate;
+  animation-duration: var(--sway);
+  animation-delay: calc(var(--sway) * var(--start, 0) * -2);
+}
+
+/* Three depths: far (small, slow, faint), middle, near (big, fast, bright). */
+#snow .flake:nth-child(3n + 1) {
+  --size: calc(var(--snow-scale) * 1);
+  --glow: 0.62;
+  --fall: 19s;
+  --sway: 5.4s;
+}
+
+#snow .flake:nth-child(3n + 2) {
+  --size: calc(var(--snow-scale) * 1.5);
+  --glow: 0.82;
+  --fall: 14s;
+  --sway: 4.1s;
+}
+
+#snow .flake:nth-child(3n) {
+  --size: calc(var(--snow-scale) * 2.3);
+  --glow: 1;
+  --fall: 9.5s;
+  --sway: 3.2s;
+}
+
+@keyframes snow-fall {
+  from { transform: translateY(0); opacity: 0; }
+  10% { opacity: 1; }
+  88% { opacity: 1; }
+  to { transform: translateY(calc(100% + 60px)); opacity: 0; }
+}
+
+/* The sway also rocks each flake a little, so the star turns as it drifts. */
+@keyframes snow-sway {
+  from { transform: translateX(-160%) rotate(-22deg); }
+  to { transform: translateX(160%) rotate(22deg); }
+}
+
+/* --- END badge light string -----------------------------------------------------
+   Christmas mode also wraps the end badge in old-fashioned C9 bulbs (updateEndLights()
+   in christmas.js). The badge keeps its original outline until .has-lights arrives, then
+   the outline becomes a thin dark power cord and the horizontal padding grows so the
+   bulbs' bases have somewhere to sit.
+   Each bulb is centred ON the cord: glass outside, screw base inside. That is what lets
+   them be roughly twice the size of the old frame without reaching the countdown — a
+   0.30em bulb takes 0.15em inward, which is exactly the added padding, while its
+   0.15em overhang stays inside the gap above the digits. Keep the size here and the
+   anchors in christmas.js in step. */
+/* The kiosk's flex column clips horizontal overflow at the label's box, which would
+   slice the outside half off every left/right bulb. Give the label room for them; the
+   vertical overhang already clears the countdown. */
+#label:has(.end-badge.has-lights) {
+  padding: 0 0.18em;
+}
+
+#label .end-badge.has-lights {
+  position: relative;
+  padding: 0.04em 0.15em;
+  border: 0.028em solid #2a1f14;
+}
+
+#label .end-lights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#label .end-lights .bulb {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(0.3em * 0.4545);
+  height: 0.3em;
+  color: var(--bulb);
+  overflow: visible;
+  transform: translate(-50%, -50%) rotate(var(--rot));
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 0 0.032em var(--bulb));
+}
+
+/* Hard on/off, like a string of old flasher bulbs. buildEndLights() gives every bulb its
+   own period (1.9–4.1 s) and phase, so the dark beats scatter instead of chasing round
+   the border. Only the glass animates: the screw base reference is outside this rule, so
+   the socket stays lit. */
+#label .end-lights .bulb .c9-glass {
+  animation: c9-blink var(--blink-duration, 2.6s) steps(1, end) infinite;
+  animation-delay: var(--blink-delay, 0s);
+}
+
+@keyframes c9-blink {
+  0%, 9% { opacity: 0.1; }
+  10%, 100% { opacity: 1; }
+}
+
+/* Accessibility: no elf, no snow, and a steady (rather than blinking) light string when
+   motion is reduced. app.js makes the same call for the elf and snow. */
+@media (prefers-reduced-motion: reduce) {
+  #elf,
+  #snow {
+    display: none !important;
+  }
+
+  #label .end-lights .bulb .c9-glass {
+    animation: none;
+  }
+}

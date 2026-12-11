@@ -23,6 +23,11 @@ router = APIRouter()
 MIN_END_MINUTES = 1
 MAX_END_MINUTES = 120
 
+#: How often the Christmas elf may wander in, in whole minutes. Keep in sync with the
+#: "Visit every …" field in ``public/settings.html``.
+MIN_ELF_FREQUENCY_MINUTES = 1
+MAX_ELF_FREQUENCY_MINUTES = 60
+
 
 def _flag_enabled(value: Any) -> bool:
     if isinstance(value, str):
@@ -40,6 +45,22 @@ def _normalise_system_end_minutes(value: Any) -> Optional[int]:
         raise ValueError("system_end_minutes must be a whole number between 1 and 120")
     if not minutes.is_integer() or not MIN_END_MINUTES <= minutes <= MAX_END_MINUTES:
         raise ValueError("system_end_minutes must be a whole number between 1 and 120")
+    return int(minutes)
+
+
+def _normalise_elf_frequency(value: Any) -> Optional[int]:
+    """Whole minutes in the supported range, ``None`` for blank, ``ValueError`` otherwise."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        minutes = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("elf_frequency_minutes must be a whole number between 1 and 60")
+    if (
+        not minutes.is_integer()
+        or not MIN_ELF_FREQUENCY_MINUTES <= minutes <= MAX_ELF_FREQUENCY_MINUTES
+    ):
+        raise ValueError("elf_frequency_minutes must be a whole number between 1 and 60")
     return int(minutes)
 
 
@@ -101,6 +122,24 @@ async def write_config(request: Request, _: None = Depends(require_auth)):
             )
         if "system_end_minutes" in updates:
             updates["system_end_minutes"] = minutes
+
+    # The elf's visit frequency is required whenever the feature is enabled, for the same
+    # reason: a blank value would leave the kiosk guessing how often to visit.
+    if "elf_frequency_minutes" in updates or "show_elf" in updates:
+        elf_on = _flag_enabled(updates.get("show_elf", current.get("show_elf")))
+        try:
+            frequency = _normalise_elf_frequency(
+                updates.get("elf_frequency_minutes", current.get("elf_frequency_minutes"))
+            )
+        except ValueError as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        if elf_on and frequency is None:
+            return JSONResponse(
+                {"error": "elf_frequency_minutes is required when show_elf is enabled"},
+                status_code=400,
+            )
+        if "elf_frequency_minutes" in updates:
+            updates["elf_frequency_minutes"] = frequency
 
     if debug_enabled():
         logger.info("Received updates: %s", updates)

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas mode — animation preview</title>
+  <link rel="stylesheet" href="christmas.css" />
+  <style>
+    /* A stand-in for the kiosk: the same centred stack, so the leap aims at the same
+       places it will on the real display. */
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #111;
+      color: #eee;
+      font-family: "Helvetica", Arial, sans-serif;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #label {
+      font-size: 5vw;
+      margin-bottom: 2vh;
+      text-align: center;
+      color: #eee;
+    }
+
+    #timer {
+      font-size: 26vw;
+      font-weight: bold;
+      line-height: 0.85;
+      text-align: center;
+      color: #fff;
+    }
+
+    #message {
+      font-size: 5vw;
+      text-align: center;
+      color: #ccc;
+    }
+
+    #label .end-badge {
+      display: inline-block;
+      padding: 0.04em;
+      border: 0.06em solid currentColor;
+      border-radius: 0.2em;
+      font-weight: bold;
+      letter-spacing: 0.12em;
+      text-indent: 0.12em;
+      line-height: 1;
+    }
+
+    /* Demo chrome. The elf is lifted above the bar on purpose so a peek from the top is
+       never hidden behind it; he is pointer-events:none, so the buttons still work. */
+    #bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      align-items: center;
+      padding: 0.5rem 0.7rem;
+      background: rgba(17, 17, 17, 0.84);
+      border-bottom: 1px solid #333;
+      font-size: 0.8rem;
+    }
+
+    #bar button {
+      font: inherit;
+      padding: 0.28rem 0.5rem;
+      border: 1px solid #444;
+      border-radius: 6px;
+      background: #222;
+      color: #ddd;
+      cursor: pointer;
+    }
+
+    #bar button:hover {
+      background: #2e2e2e;
+    }
+
+    #bar .sep {
+      width: 1px;
+      height: 1.4rem;
+      margin: 0 0.25rem;
+      background: #3a3a3a;
+    }
+
+    #caption {
+      margin-left: auto;
+      color: #8fc7ff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #elf {
+      z-index: 20;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="bar">
+    <button id="playAll">▶ play all</button>
+    <span class="sep"></span>
+    <button data-clip="elf-run">elf · run</button>
+    <button data-clip="santa-run">santa · run</button>
+    <button data-clip="elf-peek-top">elf · peek top</button>
+    <button data-clip="santa-peek-top">santa · peek top</button>
+    <button data-clip="elf-peek-left">elf · peek side</button>
+    <button data-clip="santa-peek-left">santa · peek side</button>
+    <button data-clip="elf-peek-right">elf · peek right</button>
+    <button data-clip="santa-peek-right">santa · peek right</button>
+    <button data-clip="elf-peek-bottom">elf · peek bottom</button>
+    <button data-clip="santa-peek-bottom">santa · peek bottom</button>
+    <button data-clip="elf-slap">elf · slap</button>
+    <button data-clip="santa-slap">santa · slap</button>
+    <button data-clip="elf-end">elf · new END</button>
+    <button data-clip="santa-end">santa · new END</button>
+    <button data-clip="elf-finale">elf · time's up</button>
+    <button data-clip="santa-finale">santa · time's up</button>
+    <span id="caption">ready</span>
+  </div>
+
+  <div id="label">Draw starts in:</div>
+  <div id="timer">05:00</div>
+  <div id="message">Valley League</div>
+
+  <script>
+    /* The kiosk globals christmas.js expects from app.js. This page is only a stage for
+       the animations, so the timer state is a static placeholder and nothing is scheduled. */
+    const MAX_ENDS = 10;
+    const timerState = {
+      status: "waiting",
+      targetTimestamp: null,
+      drawStartMs: null,
+      endMinutes: null,
+      isLocal: false,
+    };
+
+    function currentEnd() {
+      return null;
+    }
+  </script>
+  <script src="christmas.js"></script>
+  <script>
+    const C = window.ChristmasMode;
+
+    // Christmas mode on, season gate off (so the demo works in July), and a long wander
+    // interval so the automatic visits never fire while a clip is playing.
+    C.onConfig({
+      show_elf: 1,
+      elf_slaps: 1,
+      elf_december_only: 0,
+      elf_frequency_minutes: 60,
+    });
+
+    const label = document.getElementById("label");
+    const timer = document.getElementById("timer");
+    const message = document.getElementById("message");
+    const caption = document.getElementById("caption");
+
+    const DRAWS = {
+      label: "Draw starts in:",
+      timer: "05:00",
+      message: "Valley League",
+    };
+
+    const CLIPS = [
+      {
+        id: "elf-run",
+        who: "elf",
+        caption: "Elf — running across the bottom",
+        stage: DRAWS,
+        start: function () {
+          C.demo.show({ running: true, fromLeft: true });
+        },
+      },
+      {
+        id: "santa-run",
+        who: "santa",
+        caption: "Santa — running across the bottom",
+        stage: DRAWS,
+        start: function () {
+          C.demo.show({ running: true, fromLeft: true });
+        },
+      },
+      {
+        id: "elf-peek-top",
+        who: "elf",
+        caption: "Elf — leaning down from the top (upside down, waving)",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "top" });
+        },
+      },
+      {
+        id: "santa-peek-top",
+        who: "santa",
+        caption: "Santa — leaning down from the top (upside down, waving)",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "top" });
+        },
+      },
+      {
+        id: "elf-peek-left",
+        who: "elf",
+        caption: "Elf — leaning in sideways from the left edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "left" });
+        },
+      },
+      {
+        id: "santa-peek-left",
+        who: "santa",
+        caption: "Santa — leaning in sideways from the left edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "left" });
+        },
+      },
+      {
+        id: "elf-peek-right",
+        who: "elf",
+        caption: "Elf — leaning in sideways from the right edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "right" });
+        },
+      },
+      {
+        id: "santa-peek-right",
+        who: "santa",
+        caption: "Santa — leaning in sideways from the right edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "right" });
+        },
+      },
+      {
+        id: "elf-peek-bottom",
+        who: "elf",
+        caption: "Elf — popping up from the bottom edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "bottom" });
+        },
+      },
+      {
+        id: "santa-peek-bottom",
+        who: "santa",
+        caption: "Santa — popping up from the bottom edge",
+        stage: { label: "Draw starts in:", timer: "", message: "Valley League" },
+        start: function () {
+          C.demo.show({ running: false, edge: "bottom" });
+        },
+      },
+      {
+        id: "elf-slap",
+        who: "elf",
+        caption: "Elf — draw starts: walks in, jumps, slaps, walks off",
+        stage: { label: "Time Remaining", timer: "1:50:00", message: "Valley League" },
+        start: function () {
+          C.demo.slap(false, "start");
+        },
+      },
+      {
+        id: "santa-slap",
+        who: "santa",
+        caption: "Santa — draw starts: walks in, jumps, slaps, walks off",
+        stage: { label: "Time Remaining", timer: "1:50:00", message: "Valley League" },
+        start: function () {
+          C.demo.slap(false, "start");
+        },
+      },
+      {
+        id: "elf-end",
+        who: "elf",
+        caption: "Elf — new end: leaps all the way up to the END badge",
+        stage: { html: '<span class="end-badge">END 2</span>', timer: "1:36:00", message: "" },
+        start: function () {
+          C.demo.slap(false, "end");
+        },
+      },
+      {
+        id: "santa-end",
+        who: "santa",
+        caption: "Santa — new end: leaps all the way up to the END badge",
+        stage: { html: '<span class="end-badge">END 2</span>', timer: "1:36:00", message: "" },
+        start: function () {
+          C.demo.slap(false, "end");
+        },
+      },
+      {
+        id: "elf-finale",
+        who: "elf",
+        caption: "Elf — time's up: HURRY HARD!, then dashes off",
+        stage: { label: "Time's Up!", timer: "0:00", message: "" },
+        start: function () {
+          C.demo.slap(false, "time-up");
+        },
+      },
+      {
+        id: "santa-finale",
+        who: "santa",
+        caption: "Santa — time's up: HURRY HARD!, then dashes off",
+        stage: { label: "Time's Up!", timer: "0:00", message: "" },
+        start: function () {
+          C.demo.slap(false, "time-up");
+        },
+      },
+    ];
+
+    const wait = function (ms) {
+      return new Promise(function (resolve) {
+        setTimeout(resolve, ms);
+      });
+    };
+
+    var run = 0;
+
+    function setStage(stage) {
+      if (stage.html != null) label.innerHTML = stage.html;
+      else label.textContent = stage.label || "";
+      timer.textContent = stage.timer || "";
+      message.textContent = stage.message || "";
+    }
+
+    async function playClip(clip, myRun) {
+      setStage(clip.stage);
+      caption.textContent = clip.caption;
+      C.demo.character(clip.who);
+      clip.start();
+      await wait(700);
+      while (C.demo.busy() && myRun === run) await wait(150);
+      await wait(500);
+    }
+
+    async function playAll() {
+      const myRun = ++run;
+      for (const clip of CLIPS) {
+        if (myRun !== run) return;
+        await playClip(clip, myRun);
+      }
+      if (myRun === run) caption.textContent = "done — press play all to replay";
+    }
+
+    async function playOne(id) {
+      const clip = CLIPS.filter(function (c) {
+        return c.id === id;
+      })[0];
+      if (!clip) return;
+      run++; // stop an autoplay that is in flight
+      const myRun = ++run;
+      while (C.demo.busy()) await wait(150);
+      await playClip(clip, myRun);
+      if (myRun === run) caption.textContent = clip.caption + " (done)";
+    }
+
+    document.getElementById("playAll").addEventListener("click", playAll);
+    document.querySelectorAll("[data-clip]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        playOne(button.dataset.clip);
+      });
+    });
+  </script>
+</body>
+
+</html>
