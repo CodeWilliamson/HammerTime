@@ -611,6 +611,18 @@ def test_static_files_keep_the_original_content_types(client, path, content_type
         assert needle.lower() in response.text.lower()
 
 
+def test_static_files_revalidate_like_express(client):
+    """Static responses carry express.static's `Cache-Control` so an upgraded kiosk
+    revalidates instead of applying heuristic freshness to stale JS/CSS."""
+    response = client.get("/app.js")
+
+    assert response.headers["cache-control"] == "public, max-age=0"
+
+    revalidated = client.get("/app.js", headers={"If-None-Match": response.headers["etag"]})
+    assert revalidated.status_code == 304
+    assert revalidated.headers["cache-control"] == "public, max-age=0"
+
+
 def test_admin_redirect(client):
     response = client.get("/admin", follow_redirects=False)
 

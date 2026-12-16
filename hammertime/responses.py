@@ -41,4 +41,10 @@ class StaticFiles(_StarletteStaticFiles):
             response.headers["content-type"] = override
         elif content_type == "application/json":
             response.headers["content-type"] = "application/json; charset=utf-8"
+
+        # express.static sends `Cache-Control: public, max-age=0` on every static
+        # response. Without it browsers fall back to heuristic freshness (a fraction of
+        # the file's age) and keep running stale JS/CSS after an upgrade; with it they
+        # revalidate against ETag/Last-Modified (304 when unchanged) on every load.
+        response.headers["Cache-Control"] = "public, max-age=0"
         return response
