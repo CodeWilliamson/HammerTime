@@ -176,7 +176,7 @@
            lives inside .elf-travel so it rides up with the leap instead of staying at
            ground level. -->
       <div class="elf-puff" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
       </div>
     </div>
     <!-- "HURRY HARD!" board, flipped up on the finale only. Outside the run cycle so it
@@ -603,7 +603,9 @@
         el.className = `${base} is-jump`; // stop walking: he is airborne
       });
     }
-    elfAfter(jumpAt + ELF_JUMP_MS * ELF_JUMP_IMPACT, shakeScreen);
+    elfAfter(jumpAt + ELF_JUMP_MS * ELF_JUMP_IMPACT, function () {
+      shakeScreen(kind);
+    });
     elfAfter(jumpAt + ELF_JUMP_MS, function () {
       el.className = `${base} ${finale ? "is-cheer" : "is-depart is-walking"}`;
     });
@@ -615,11 +617,13 @@
   }
 
   // The screen takes the hit: digits, label and message shudder together on one keyframe,
-  // and a snow puff bursts where the broom landed.
-  function shakeScreen() {
-    document.body.classList.remove("elf-hit");
+  // and a snow puff bursts where the broom landed. An END hit also gets the stronger
+  // .elf-hit-end class, which only shakes the END badge and the clock.
+  function shakeScreen(kind) {
+    document.body.classList.remove("elf-hit", "elf-hit-end");
     void document.body.offsetWidth; // restart a shudder that is already running
     document.body.classList.add("elf-hit");
+    if (kind === "end") document.body.classList.add("elf-hit-end");
 
     const el = elfEl();
     if (el) {
@@ -628,11 +632,12 @@
       el.classList.add("is-puff");
     }
 
+    clearTimeout(elfHitTimer);
     elfHitTimer = setTimeout(function () {
       elfHitTimer = null;
-      document.body.classList.remove("elf-hit");
+      document.body.classList.remove("elf-hit", "elf-hit-end");
       if (el) el.classList.remove("is-puff");
-    }, 800);
+    }, 1000);
   }
 
   // Called from render(): compare the phase with the last one and re-arm the slap timer.
@@ -670,7 +675,7 @@
     elfPhase = null;
     const el = elfEl();
     if (el) el.className = "elf";
-    document.body.classList.remove("elf-hit");
+    document.body.classList.remove("elf-hit", "elf-hit-end");
   }
 
   // Re-read the settings: start or stop everything the elf does.

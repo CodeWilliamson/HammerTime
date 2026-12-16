@@ -790,6 +790,8 @@ def test_elf_slaps_when_the_draw_starts(kiosk):
     page.clock.run_for(700)
     assert _text(page, "#label") == "Time Remaining"
     assert "elf-hit" in _classes(page)
+    # Only an END hit gets the louder shake of the badge and clock.
+    assert "elf-hit-end" not in _classes(page)
 
     # He lands and carries on walking off the far edge.
     page.clock.run_for(1300)
@@ -852,6 +854,68 @@ def test_elf_slaps_at_a_new_end(kiosk):
     page.clock.run_for(1800)
     assert _text(page, "#label") == "END 2"
     assert "elf-hit" in _classes(page)
+    # Smacking END shakes the badge (inside #label) and the countdown with the strong
+    # animation, and bursts the full smoke cloud.
+    assert "elf-hit-end" in _classes(page)
+    assert page.evaluate(
+        "getComputedStyle(document.getElementById('label')).animationName"
+    ) == "elf-shudder-end"
+    assert page.evaluate(
+        "getComputedStyle(document.getElementById('timer')).animationName"
+    ) == "elf-shudder-end"
+    assert page.locator("#elf.is-puff .elf-puff i").count() == 9
+
+
+def test_elf_characters_are_at_least_four_fifths_of_the_screen(kiosk):
+    """All visit kinds share the --elf-size box, which must read across the rink."""
+    page = kiosk(support.DECEMBER_WAITING, lambda db: support.enable_elf(db))
+
+    for width, height in [(1280, 800), (1920, 1080)]:
+        page.set_viewport_size({"width": width, "height": height})
+        for classes in [
+            "elf is-on is-running from-left is-walking",
+            "elf is-on is-peeking from-top",
+            "elf is-on is-slapping is-approach is-walking",
+            "elf is-on is-slapping is-jump",
+        ]:
+            size = page.evaluate(
+                """(classes) => {
+                    const el = document.getElementById('elf');
+                    el.className = classes;
+                    return { height: el.offsetHeight, viewport: window.innerHeight };
+                }""",
+                classes,
+            )
+            assert size["height"] >= size["viewport"] * 0.8 - 1, (width, height, classes, size)
+
+
+def test_elf_slap_smoke_covers_about_half_the_screen(kiosk):
+    page = kiosk(support.DECEMBER_END_TWO, lambda db: support.enable_elf(db))
+    cloud = page.evaluate(
+        """() => {
+            const puffs = Array.from(document.querySelectorAll('#elf .elf-puff i'));
+            const styles = puffs.map((p) => getComputedStyle(p));
+            const vmin = Math.min(window.innerWidth, window.innerHeight) / 100;
+            const blob = parseFloat(styles[0].width);
+            const spread = parseFloat(
+                getComputedStyle(puffs[0].parentElement).getPropertyValue('--puff-spread')
+            ) * vmin;
+            const span = (key) => {
+                const values = styles.map((s) => parseFloat(s.getPropertyValue(key)));
+                return (Math.max(...values) - Math.min(...values)) * spread + blob * 1.2;
+            };
+            return {
+                count: puffs.length,
+                width: span('--puff-x'),
+                height: span('--puff-y'),
+                vw: window.innerWidth,
+                vh: window.innerHeight,
+            };
+        }"""
+    )
+    assert cloud["count"] >= 8
+    assert cloud["width"] >= cloud["vw"] * 0.5, cloud
+    assert cloud["height"] >= cloud["vh"] * 0.9, cloud
 
 
 def test_elf_raises_the_sign_at_time_up(kiosk):
@@ -1049,6 +1113,31 @@ def test_end_lights_wrap_the_end_badge_in_christmas_mode(kiosk):
     assert page.evaluate(
         "getComputedStyle(document.querySelector('#label .end-lights .c9-base')).animationName"
     ) == "none"
+
+
+def test_end_lights_are_bigger_without_wrapping_the_text(kiosk):
+    page = kiosk(support.DECEMBER_END_MID, configure=_end_lights_on)
+    _no_transitions(page)
+
+    for width, height in [(1280, 800), (1920, 1080)]:
+        page.set_viewport_size({"width": width, "height": height})
+        layout = page.evaluate(
+            """() => {
+                const badge = document.querySelector('#label .end-badge');
+                const bulb = document.querySelector('#label .end-lights .bulb');
+                const text = badge.querySelector('.end-badge-text');
+                return {
+                    lines: text.getClientRects().length,
+                    whiteSpace: getComputedStyle(badge).whiteSpace,
+                    bulbHeight: bulb.getBoundingClientRect().height,
+                    font: parseFloat(getComputedStyle(badge).fontSize),
+                };
+            }"""
+        )
+        # Single line however big the string gets, and the bulbs are 0.45em tall.
+        assert layout["lines"] == 1, (width, height, layout)
+        assert layout["whiteSpace"] == "nowrap", (width, height, layout)
+        assert layout["bulbHeight"] >= 0.44 * layout["font"], (width, height, layout)
 
 
 def test_end_lights_blink_independently(kiosk):

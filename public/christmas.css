@@ -17,10 +17,11 @@
    bright running background (#44ff00).
 
    --elf-size is the one knob for "how big is he": the kiosk is normally read from
-   across the rink. */
+   across the rink. Four fifths of the screen height is the minimum that still reads
+   from the far sheet, and every visit kind is built on this same box. */
 #elf {
-  /* A third of the screen tall. */
-  --elf-size: 33.333vh;
+  /* Four fifths of the screen tall. */
+  --elf-size: 80vh;
   /* How long a peek takes; the wave waits for the entry (30% of it) before it starts. */
   --elf-peek-ms: 4600ms;
   position: fixed;
@@ -398,6 +399,7 @@
    in step with the shudder without repeating the timing constants here. */
 /* Tuned for the impact frame, where the broom head is out past his right shoulder. */
 .elf-puff {
+  --puff-spread: 13vmin;
   position: absolute;
   left: 96%;
   top: 50%;
@@ -405,39 +407,61 @@
   height: 0;
 }
 
+/* A huge cartoon smoke cloud: each blob is 40vmin and the nine centres spread ~75vmin
+   apart, so the burst swallows more than half the screen in every direction. Viewport
+   units (not --elf-size) keep it that size whatever the character scale is. */
 .elf-puff i {
   position: absolute;
-  width: calc(var(--elf-size) * 0.06);
-  height: calc(var(--elf-size) * 0.06);
-  margin: calc(var(--elf-size) * -0.03) 0 0 calc(var(--elf-size) * -0.03);
+  width: 40vmin;
+  height: 40vmin;
+  margin: -20vmin 0 0 -20vmin;
   border-radius: 50%;
-  background: #FFF8F0;
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+  background: radial-gradient(
+    circle at 38% 32%,
+    #ffffff 0%,
+    #f7f4ee 38%,
+    #e6e1d8 68%,
+    rgba(230, 225, 216, 0) 100%
+  );
+  box-shadow: 0 0 3vmin rgba(255, 255, 255, 0.7);
   opacity: 0;
-  transform: scale(0.4);
+  transform: scale(0.3);
 }
 
-.elf-puff i:nth-child(1) { --puff-x: -1.5; --puff-y: -1.1; }
-.elf-puff i:nth-child(2) { --puff-x: 1.3; --puff-y: -1.4; }
-.elf-puff i:nth-child(3) { --puff-x: -0.7; --puff-y: 1.5; }
-.elf-puff i:nth-child(4) { --puff-x: 1.8; --puff-y: 0.7; }
-.elf-puff i:nth-child(5) { --puff-x: -2.1; --puff-y: 0.4; }
-.elf-puff i:nth-child(6) { --puff-x: 0.4; --puff-y: -2; }
-.elf-puff i:nth-child(7) { --puff-x: 2.2; --puff-y: -0.4; }
+.elf-puff i:nth-child(even) {
+  background: radial-gradient(
+    circle at 40% 35%,
+    #f4f1eb 0%,
+    #e9e4da 45%,
+    #d9d3c8 72%,
+    rgba(217, 211, 200, 0) 100%
+  );
+}
+
+.elf-puff i:nth-child(1) { --puff-x: -2.2; --puff-y: -1.7; }
+.elf-puff i:nth-child(2) { --puff-x: 1.7; --puff-y: -2; }
+.elf-puff i:nth-child(3) { --puff-x: -1; --puff-y: 1.8; }
+.elf-puff i:nth-child(4) { --puff-x: 2.2; --puff-y: 1; }
+.elf-puff i:nth-child(5) { --puff-x: -2.5; --puff-y: 0.4; }
+.elf-puff i:nth-child(6) { --puff-x: 0.5; --puff-y: -2.4; }
+.elf-puff i:nth-child(7) { --puff-x: 2.7; --puff-y: -0.5; }
+.elf-puff i:nth-child(8) { --puff-x: -0.2; --puff-y: 2.5; }
+.elf-puff i:nth-child(9) { --puff-x: 0.8; --puff-y: 0.4; }
 
 @keyframes elf-puff-out {
-  0% { opacity: 0.95; transform: translate(0, 0) scale(0.5); }
+  0% { opacity: 0.95; transform: translate(0, 0) scale(0.35); }
+  22% { opacity: 1; }
+  55% { opacity: 0.85; }
   100% {
     opacity: 0;
     transform:
-      translate(calc(var(--puff-x) * var(--elf-size) * 0.16),
-                calc(var(--puff-y) * var(--elf-size) * 0.16))
+      translate(calc(var(--puff-x) * var(--puff-spread)), calc(var(--puff-y) * var(--puff-spread)))
       scale(1.2);
   }
 }
 
 #elf.is-puff .elf-puff i {
-  animation: elf-puff-out 700ms ease-out forwards;
+  animation: elf-puff-out 900ms ease-out forwards;
 }
 
 /* The screen takes the hit: digits, label and message shudder together. */
@@ -454,6 +478,23 @@ body.elf-hit #timer,
 body.elf-hit #label,
 body.elf-hit #message {
   animation: elf-shudder 0.5s ease-out;
+}
+
+/* Hitting the END badge is the loud one: the badge (inside #label) and the countdown
+   shudder harder and slightly longer so the new end cannot be missed across the rink. */
+@keyframes elf-shudder-end {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  10% { transform: translate(-2.2vw, 1.6vh) rotate(-1.6deg); }
+  25% { transform: translate(2vw, -1.4vh) rotate(1.5deg); }
+  40% { transform: translate(-1.6vw, 1vh) rotate(-1.1deg); }
+  55% { transform: translate(1.3vw, -0.8vh) rotate(0.9deg); }
+  70% { transform: translate(-0.9vw, 0.5vh) rotate(-0.6deg); }
+  85% { transform: translate(0.5vw, -0.24vh) rotate(0.3deg); }
+}
+
+body.elf-hit-end #timer,
+body.elf-hit-end #label {
+  animation: elf-shudder-end 0.75s ease-out;
 }
 
 /* --- Snow -----------------------------------------------------------------------
@@ -551,24 +592,29 @@ body.elf-hit #message {
 /* --- END badge light string -----------------------------------------------------
    Christmas mode also wraps the end badge in old-fashioned C9 bulbs (updateEndLights()
    in christmas.js). The badge keeps its original outline until .has-lights arrives, then
-   the outline becomes a thin dark power cord and the horizontal padding grows so the
-   bulbs' bases have somewhere to sit.
+   the outline becomes a thin dark power cord. Its own padding stays at the original
+   0.15em and the text stays nowrap: the larger bulbs overlap the letters a little
+   rather than widening the badge and wrapping the END number.
    Each bulb is centred ON the cord: glass outside, screw base inside. That is what lets
-   them be roughly twice the size of the old frame without reaching the countdown — a
-   0.30em bulb takes 0.15em inward, which is exactly the added padding, while its
-   0.15em overhang stays inside the gap above the digits. Keep the size here and the
-   anchors in christmas.js in step. */
+   a 0.45em bulb take 0.225em inward (0.075em past the padding over the letters) while
+   its outward half still clears the countdown. Keep the size here and the anchors in
+   christmas.js in step. */
 /* The kiosk's flex column clips horizontal overflow at the label's box, which would
-   slice the outside half off every left/right bulb. Give the label room for them; the
-   vertical overhang already clears the countdown. */
+   slice the outside half off every left/right bulb. Give the label room for them, and
+   a little extra bottom margin so the bigger bottom bulbs stay clear of the digits. */
 #label:has(.end-badge.has-lights) {
-  padding: 0 0.18em;
+  padding: 0 0.27em;
+  margin-bottom: calc(2vh + 0.08em);
 }
 
 #label .end-badge.has-lights {
   position: relative;
+  /* Keep the badge's own padding as it was: the larger bulbs are allowed to reach in
+     over the letters a little rather than widening the badge and squeezing the END
+     number onto two lines. */
   padding: 0.04em 0.15em;
   border: 0.028em solid #2a1f14;
+  white-space: nowrap;
 }
 
 #label .end-lights {
@@ -581,8 +627,10 @@ body.elf-hit #message {
   position: absolute;
   left: var(--x);
   top: var(--y);
-  width: calc(0.3em * 0.4545);
-  height: 0.3em;
+  /* 0.45em, 50% bigger than the original 0.3em string. The anchors still sit on the
+     cord, so the inward half overlaps the badge text a little instead of growing it. */
+  width: calc(0.45em * 0.4545);
+  height: 0.45em;
   color: var(--bulb);
   overflow: visible;
   transform: translate(-50%, -50%) rotate(var(--rot));
