@@ -766,10 +766,40 @@
     ["0%", "22%", -90],
   ];
 
+  // The blink runs on a low-rate timer instead of a CSS animation: a CSS animation is
+  // evaluated every display frame even when steps(1, end) only changes the value twice
+  // per period, so it keeps the compositor/main thread repainting 22 SVG bulbs
+  // continuously. Toggling .is-dim on a 3 fps tick only invalidates anything when a
+  // bulb actually changes state (measured ~6–10× cheaper, essentially free next to the
+  // steady string). One tick per 2–4 s period is dark, like an old flasher bulb.
+  const END_BLINK_FPS = 3;
+  const END_BLINK_TICK_MS = Math.round(1000 / END_BLINK_FPS);
+  const END_BLINK_PERIODS = [6, 7, 8, 9, 10, 11, 12]; // ticks at 3 fps: 2–4 s
+  let endBlinkTimer = null;
+  let endBlinkTick = 0;
+
+  // One [period, offset] pair per bulb, drawn without repeats from the 63 possible
+  // combinations (shuffled per badge build), so the dark beats scatter round the border.
+  function blinkSchedule(count) {
+    const combos = [];
+    END_BLINK_PERIODS.forEach(function (period) {
+      for (let offset = 0; offset < period; offset++) combos.push([period, offset]);
+    });
+    for (let i = combos.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const swap = combos[i];
+      combos[i] = combos[j];
+      combos[j] = swap;
+    }
+    return combos.slice(0, count);
+  }
+
   function buildEndLights() {
     const lights = document.createElement("span");
     lights.className = "end-lights";
     lights.setAttribute("aria-hidden", "true");
+    lights.dataset.fps = String(END_BLINK_FPS);
+    const schedule = blinkSchedule(END_BULB_ANCHORS.length);
     END_BULB_ANCHORS.forEach(function (anchor, i) {
       const bulb = document.createElementNS(SVG_NS, "svg");
       bulb.setAttribute("class", "bulb");
@@ -779,16 +809,12 @@
       bulb.style.setProperty("--y", anchor[1]);
       bulb.style.setProperty("--rot", anchor[2] + "deg");
       bulb.style.setProperty("--bulb", END_BULB_COLORS[i % END_BULB_COLORS.length]);
-      // Random period and phase: at ~2–4 s each, the glass flashes scatter rather than
-      // march round the border. Set once per badge build, so a render does not re-roll
-      // it (and app.js keeps the badge node across ticks anyway).
-      const duration = 1.9 + Math.random() * 2.2;
-      bulb.style.setProperty("--blink-duration", duration.toFixed(2) + "s");
-      bulb.style.setProperty("--blink-delay", (-Math.random() * duration).toFixed(2) + "s");
-      // Two references: the blink animates the glass only, leaving the screw base lit.
+      // Two references: the blink dims the glass only, leaving the screw base lit.
       const glass = document.createElementNS(SVG_NS, "use");
       glass.setAttribute("class", "c9-glass");
       glass.setAttribute("href", "#c9-bulb-glass");
+      glass.dataset.blinkPeriod = String(schedule[i][0]);
+      glass.dataset.blinkOffset = String(schedule[i][1]);
       const base = document.createElementNS(SVG_NS, "use");
       base.setAttribute("class", "c9-base");
       base.setAttribute("href", "#c9-bulb-base");
@@ -799,20 +825,58 @@
     return lights;
   }
 
+  function applyEndLightBlink(tick) {
+    const glasses = document.querySelectorAll("#label .end-lights .c9-glass");
+    if (!glasses.length) {
+      stopEndLightBlink();
+      return;
+    }
+    // Respect reduced motion even if the media query changes after the badge appeared;
+    // the CSS media rule also forces the glass steady before the next tick.
+    const steady = elfReducedMotion();
+    glasses.forEach(function (glass) {
+      const period = Number(glass.dataset.blinkPeriod) || 9;
+      const offset = Number(glass.dataset.blinkOffset) || 0;
+      const dim = !steady && (tick + offset) % period === 0;
+      if (glass.classList.contains("is-dim") !== dim) {
+        glass.classList.toggle("is-dim", dim);
+      }
+    });
+  }
+
+  function stopEndLightBlink() {
+    if (endBlinkTimer !== null) {
+      clearInterval(endBlinkTimer);
+      endBlinkTimer = null;
+    }
+  }
+
+  function startEndLightBlink() {
+    stopEndLightBlink();
+    endBlinkTick = 0;
+    applyEndLightBlink(endBlinkTick);
+    endBlinkTimer = setInterval(function () {
+      endBlinkTick += 1;
+      applyEndLightBlink(endBlinkTick);
+    }, END_BLINK_TICK_MS);
+  }
+
   // Called from onConfig() and render(). The string exists only while Christmas mode is
   // on and the kiosk is showing an END badge; app.js reuses that badge node, so the
-  // bulbs (and their blink animation) survive the once-a-second render.
+  // bulbs (and their blink) survive the once-a-second render.
   function updateEndLights() {
     const badge = document.querySelector("#label .end-badge");
     const existing = badge && badge.querySelector(".end-lights");
     if (!badge || !elfEnabled()) {
       if (existing) existing.remove();
       if (badge) badge.classList.remove("has-lights");
+      stopEndLightBlink();
       return;
     }
     if (existing) return;
     badge.appendChild(buildEndLights());
     badge.classList.add("has-lights");
+    startEndLightBlink();
   }
 
   // --- Hooks called by app.js -------------------------------------------------

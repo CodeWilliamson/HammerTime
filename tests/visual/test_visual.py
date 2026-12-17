@@ -1105,13 +1105,17 @@ def test_end_lights_wrap_the_end_badge_in_christmas_mode(kiosk):
     assert _text(page, "#label") == "END 2"
     assert page.locator("#label .end-badge.has-lights").count() == 1
     assert page.locator("#label .end-lights .bulb").count() == 22
-    # Hard on/off blink, like an old flasher bulb, and only the glass takes part: the
-    # screw base stays lit.
+    assert page.evaluate("document.querySelector('#label .end-lights').dataset.fps") == "3"
+    # The blink is low-rate JS-driven, so there is no CSS animation ticking every frame
+    # and no per-bulb drop-shadow filter forcing a re-rasterise on each repaint.
     assert page.evaluate(
         "getComputedStyle(document.querySelector('#label .end-lights .c9-glass')).animationName"
-    ) == "c9-blink"
+    ) == "none"
     assert page.evaluate(
         "getComputedStyle(document.querySelector('#label .end-lights .c9-base')).animationName"
+    ) == "none"
+    assert page.evaluate(
+        "getComputedStyle(document.querySelector('#label .end-lights .bulb')).filter"
     ) == "none"
 
 
@@ -1141,19 +1145,30 @@ def test_end_lights_are_bigger_without_wrapping_the_text(kiosk):
 
 
 def test_end_lights_blink_independently(kiosk):
-    # Each glass gets its own period and phase (1.9–4.1 s), so the dark beats scatter
-    # instead of marching round the border as one chase.
+    # Each glass follows its own low-rate on/off schedule (one 333 ms tick = 3 fps,
+    # 2–4 s periods), so the dark beats scatter instead of marching round the border.
+    # Only the glass is dimmed; the screw base stays lit.
     page = kiosk(support.DECEMBER_END_MID, configure=_end_lights_on)
+    page.clock.run_for(333)
 
-    timings = page.evaluate(
-        """() => Array.from(document.querySelectorAll('#label .end-lights .c9-glass')).map(
-          (bulb) => {
-            const style = getComputedStyle(bulb);
-            return style.animationDuration + '|' + style.animationDelay;
-          }
-        )"""
-    )
-    assert len(set(timings)) >= 10
+    samples = []
+    for _ in range(24):
+        samples.append(
+            page.evaluate(
+                """() => Array.from(
+                  document.querySelectorAll('#label .end-lights .c9-glass')
+                ).map((glass) => (glass.classList.contains('is-dim') ? 1 : 0))"""
+            )
+        )
+        page.clock.run_for(333)
+
+    histories = {tuple(sample[i] for sample in samples) for i in range(22)}
+    # Every bulb goes dark at least once and stays lit at least once, and the bulbs do
+    # not all share one pattern.
+    assert all(0 < sum(history) < len(samples) for history in histories)
+    assert len(histories) >= 10
+    # Only the glass dims; the base has no state class at all.
+    assert page.locator("#label .end-lights .c9-base.is-dim").count() == 0
 
 
 def test_end_lights_are_december_only(kiosk):
@@ -1209,7 +1224,8 @@ def test_end_lights_are_not_clipped_at_the_sides(kiosk):
     # outside the badge (sample a point just outside its left border).
     page = kiosk(support.DECEMBER_END_MID, configure=_end_lights_on)
     _no_transitions(page)
-    page.add_style_tag(content="*{animation:none !important}")
+    # Pin the glass bright so the pixel probe measures clipping, not the blink state.
+    page.add_style_tag(content="#label .end-lights .c9-glass{opacity:1 !important}")
 
     point = page.evaluate(
         """() => {
@@ -1234,7 +1250,12 @@ def test_end_lights_are_not_clipped_at_the_sides(kiosk):
 def test_end_lights_do_not_blink_with_reduced_motion(kiosk):
     page = kiosk(support.DECEMBER_END_MID, configure=_end_lights_on)
     page.emulate_media(reduced_motion="reduce")
+    page.clock.run_for(2000)
 
-    assert page.evaluate(
-        "getComputedStyle(document.querySelector('#label .end-lights .c9-glass')).animationName"
-    ) == "none"
+    opacities = page.evaluate(
+        """() => Array.from(
+          document.querySelectorAll('#label .end-lights .c9-glass')
+        ).map((glass) => getComputedStyle(glass).opacity)"""
+    )
+    assert set(opacities) == {"1"}
+    assert page.locator("#label .end-lights .c9-glass.is-dim").count() == 0

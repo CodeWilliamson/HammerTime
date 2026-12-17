@@ -635,21 +635,20 @@ body.elf-hit-end #label {
   overflow: visible;
   transform: translate(-50%, -50%) rotate(var(--rot));
   transform-origin: 50% 50%;
-  filter: drop-shadow(0 0 0.032em var(--bulb));
+  /* No filter here: the blink repaints this element, and re-rasterising a drop-shadow
+     over 22 SVG bulbs on each change is expensive on the kiosk's software rasteriser. */
 }
 
-/* Hard on/off, like a string of old flasher bulbs. buildEndLights() gives every bulb its
-   own period (1.9–4.1 s) and phase, so the dark beats scatter instead of chasing round
-   the border. Only the glass animates: the screw base reference is outside this rule, so
-   the socket stays lit. */
-#label .end-lights .bulb .c9-glass {
-  animation: c9-blink var(--blink-duration, 2.6s) steps(1, end) infinite;
-  animation-delay: var(--blink-delay, 0s);
-}
-
-@keyframes c9-blink {
-  0%, 9% { opacity: 0.1; }
-  10%, 100% { opacity: 1; }
+/* Hard on/off, like a string of old flasher bulbs, driven at a low rate from JS
+   (buildEndLights()/startEndLightBlink() in christmas.js) rather than a CSS animation:
+   a CSS animation ticks every display frame even with steps(), whereas toggling this
+   class a few times a second only repaints when the state actually changes. Every bulb
+   has its own period (2–4 s) and phase, so the dark beats scatter instead of chasing
+   round the border. Only the glass takes part: the screw base reference is outside this
+   rule, so the socket stays lit. No transition here either — that would put the
+   per-frame animation back. */
+#label .end-lights .c9-glass.is-dim {
+  opacity: 0.1;
 }
 
 /* Accessibility: no elf, no snow, and a steady (rather than blinking) light string when
@@ -660,7 +659,7 @@ body.elf-hit-end #label {
     display: none !important;
   }
 
-  #label .end-lights .bulb .c9-glass {
-    animation: none;
+  #label .end-lights .c9-glass.is-dim {
+    opacity: 1;
   }
 }
